@@ -1,9 +1,9 @@
-/* Full test: runs Listening, Reading, Writing and Speaking in exam order.
+/* Full test: runs Listening, Reading and Writing in exam order, each part straight after the last.
    The exercises come from test-config.js. Progress is kept per student in localStorage
    (ielts_full_<name>). Each skill page opens with #full to run its section. */
 window.FT = (function(){
   'use strict';
-  const ORDER = ['listening', 'reading', 'writing', 'speaking'];
+  const ORDER = ['listening', 'reading', 'writing'];
   const LABEL = {listening: 'Listening', reading: 'Reading', writing: 'Writing', speaking: 'Speaking'};
   const PREFIX = {listening: 'irl_', reading: 'irt_', writing: 'irw_', speaking: 'irs_'};
   const ABOUT = {
@@ -28,12 +28,11 @@ window.FT = (function(){
   function cfg(){
     const c = window.IELTS_FULL_TEST;
     if(!c || !(c.enabled === true || preview())) return null;
-    if(typeof c.listening !== 'string' || !Array.isArray(c.reading) || c.reading.length !== 3 || !Array.isArray(c.writing) || c.writing.length !== 2 ||
-       !c.speaking || !Array.isArray(c.speaking.topics) || c.speaking.topics.length !== 3 || typeof c.speaking.card !== 'string') return null;
+    if(typeof c.listening !== 'string' || !Array.isArray(c.reading) || c.reading.length !== 3 || !Array.isArray(c.writing) || c.writing.length !== 2) return null;
     return c;
   }
   // a change to the exercises in test-config.js makes old progress void (renaming the test does not)
-  const keyOf = c => JSON.stringify([c.listening, c.reading, c.writing, c.speaking.topics, c.speaking.card]);
+  const keyOf = c => JSON.stringify([c.listening, c.reading, c.writing]);
   const stKey = name => 'ielts_full_' + slug(name);
   function state(name){
     const c = cfg(); if(!c) return null;
@@ -56,13 +55,14 @@ window.FT = (function(){
     if(location.hash !== '#full') return null;
     const c = cfg(), s = state();
     if(!c || !s || ORDER[s.step] !== skill){ location.replace('index.html'); return {redirect: true}; }
-    const ids = skill === 'listening' ? c.listening : skill === 'reading' ? c.reading.slice() : skill === 'writing' ? c.writing.slice() : {topics: c.speaking.topics.slice(), card: c.speaking.card};
+    const ids = skill === 'listening' ? c.listening : skill === 'reading' ? c.reading.slice() : c.writing.slice();
     return {skill, name: c.name, ids, step: s.step, label: LABEL[skill]};
   }
   function done(skill, result){
     const s = state(); if(!s || ORDER[s.step] !== skill) return;
     s.results[skill] = result || 'Done';
     s.step = ORDER.indexOf(skill) + 1;
+    s.auto = s.step < ORDER.length;  // the next section starts by itself
     if(s.step >= ORDER.length) s.finishedAt = new Date().toISOString();
     save(s);
   }
@@ -108,6 +108,7 @@ window.FT = (function(){
   function intro(o){
     css();
     const s = state(), c = cfg(); if(!s || !c) return;
+    if(s.auto){ s.auto = false; save(s); if(!o.resume && !o.error){ o.onStart(); return; } }
     const old = document.getElementById('screen-full'); if(old) old.remove();
     document.querySelectorAll('.screen').forEach(x => { x.classList.add('hidden'); x.classList.remove('enter'); });
     const el = document.createElement('section'); el.className = 'screen enter'; el.id = 'screen-full';
@@ -131,19 +132,32 @@ window.FT = (function(){
       }
     };
   }
-  // On a section's results screen: the main button goes on to the next section.
+  // After a section is submitted: wait for the result to reach the teacher (up to 20 s), then open the next section.
+  function next(skill, sent){
+    const nxt = ORDER[ORDER.indexOf(skill) + 1]; if(!nxt) return;
+    css();
+    document.querySelectorAll('.screen').forEach(x => x.classList.add('hidden'));
+    const o = document.createElement('div'); o.className = 'overlay';
+    o.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-live="polite"><h3>${LABEL[skill]} finished</h3><p>Saving your answers. ${LABEL[nxt]} starts in a moment, and its timer starts straight away.</p></div>`;
+    document.body.appendChild(o);
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    Promise.race([Promise.all([Promise.resolve(sent).catch(() => {}), wait(1500)]), wait(20000)]).then(() => { location.href = url(nxt); });
+  }
+  // The results screen of the last section: a short summary and the way home.
   function afterResults(skill){
     const b = document.getElementById('homeBtn'); if(!b) return;
-    const i = ORDER.indexOf(skill), next = ORDER[i + 1];
+    const i = ORDER.indexOf(skill); if(i < ORDER.length - 1) return;
+    const s = LS.get(stKey(profileName()), null) || {results: {}};
     const end = b.parentElement;
     if(end && !end.querySelector('.ft-note')){
       const p = document.createElement('p'); p.className = 'ft-note';
-      p.textContent = next ? `Full test: section ${i + 1} of ${ORDER.length} done. ${LABEL[next]} is next.` : 'Full test finished. Well done.';
+      const bands = ORDER.slice(0, -1).filter(k => s.results && s.results[k]).map(k => `${LABEL[k]}: ${s.results[k]}`).join('. ');
+      p.textContent = 'Full test finished. ' + (bands ? bands + '. ' : '') + 'Your teacher will mark your writing.';
       end.insertBefore(p, b); end.style.display = 'flex'; end.style.flexDirection = 'column'; end.style.alignItems = 'flex-start';
     }
-    b.textContent = next ? `Continue to ${LABEL[next]}` : 'Back to home';
-    b.onclick = () => { location.href = next ? url(next) : 'index.html'; };
+    b.textContent = 'Back to home';
+    b.onclick = () => { location.href = 'index.html'; };
   }
 
-  return {ORDER, LABEL, cfg, state, start, abandon, section, done, intro, afterResults, confirmBox, url, preview};
+  return {ORDER, LABEL, cfg, state, start, abandon, section, done, intro, next, afterResults, confirmBox, url, preview};
 })();
