@@ -1159,7 +1159,23 @@ const LS = {
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
   del(k){ try{ localStorage.removeItem(k); }catch(e){} }
 };
+/* One request per result at a time, and a polite wait when the server asks for one:
+   the server allows one submission per student per minute, so a result queued from an earlier
+   visit (sent again when a page opens) must not make a new result fail. */
+const pendingSubmits = {};
 function gas(fn, ...args){
+  if(fn !== 'submitAttempt') return gas1(fn, ...args);
+  const id = args[0] && args[0].attemptId;
+  if(id && pendingSubmits[id]) return pendingSubmits[id];
+  const go = n => gas1(fn, ...args).catch(err => {
+    if(err && err.server && /wait a minute/i.test(err.message || '') && n < 6) return new Promise(r => setTimeout(r, 12000 + Math.random() * 6000)).then(() => go(n + 1));
+    throw err;
+  });
+  const p = go(0).finally(() => { if(id) delete pendingSubmits[id]; });
+  if(id) pendingSubmits[id] = p;
+  return p;
+}
+function gas1(fn, ...args){
   if(HAS_GAS) return new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
   if(!HAS_REMOTE) return Promise.reject(new Error('offline'));
   const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -1846,7 +1862,8 @@ function send(p){
 }
 function flushOutbox(){
   if(!ONLINE) return;
-  LS.get('irl_outbox', []).forEach(p => gas('submitAttempt', p).then(r => { if(!(r && r.unconfirmed)) LS.set('irl_outbox', LS.get('irl_outbox', []).filter(x => x.attemptId !== p.attemptId)); }).catch(() => {}));
+  // one at a time, oldest first, so the server's one-per-minute rule is met without refusing anything
+  LS.get('irl_outbox', []).reduce((chain, p) => chain.then(() => gas('submitAttempt', p).then(r => { if(!(r && r.unconfirmed)) LS.set('irl_outbox', LS.get('irl_outbox', []).filter(x => x.attemptId !== p.attemptId)); }).catch(() => {})), Promise.resolve());
 }
 
 /* ---------- results ---------- */
