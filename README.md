@@ -2,7 +2,7 @@
 
 Exam-style IELTS Academic practice in the browser: Reading, Listening, Writing and Speaking, each as a full timed test.
 
-**Live site:** https://ltd-ielts-tester.netlify.app
+**Live site:** https://ielts-practice-red.vercel.app/ (also https://ltd-ielts-tester.netlify.app)
 
 Students type their name once, pick a skill and take a test. Reading and Listening are marked straight away with an estimated band. Writing and Speaking go to the teacher by email for marking.
 
@@ -33,7 +33,7 @@ Students type their name once, pick a skill and take a test. Reading and Listeni
 It's a static site with no build step and no dependencies. Serve the folder with any local web server:
 
 ```bash
-git clone https://github.com/ltd2005the1st-source/ielts-practice.git
+git clone https://github.com/ltd-2005/ielts-practice.git
 cd ielts-practice
 python3 -m http.server 8000
 ```
@@ -71,7 +71,7 @@ netlify.toml     Netlify settings (publish the repo root, no build)
 
 ## Deployment
 
-The site is hosted on Netlify (site `ltd-ielts-tester`) and deploys automatically from the `main` branch. Merge a change into `main` and it is live in a minute or two.
+The site is hosted on Vercel (https://ielts-practice-red.vercel.app/) and, while credits last, on Netlify (site `ltd-ielts-tester`). Both deploy automatically from the `main` branch. Merge a change into `main` and it is live in a minute or two.
 
 ## Credits
 

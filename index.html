@@ -599,7 +599,6 @@ a.btn{text-decoration:none}
 .skillgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:36px}
 .skill{display:flex;flex-direction:column;gap:14px;padding:clamp(20px,3vw,32px);background:var(--surface);border:1px solid var(--rule);border-radius:var(--r-panel)}
 .skill h2{font-size:clamp(1.5rem,2.6vw,2rem);letter-spacing:-.015em}
-.skill .what{color:var(--ink-2);margin:0;max-width:44ch}
 .skill .facts{margin-top:0}
 .skill .status{margin:0;font-weight:700;color:var(--accent)}
 .skill .btn{align-self:flex-start;margin-top:auto}
@@ -874,35 +873,30 @@ html body .btn .kbd{display:inline-flex;align-items:center;height:1.45em;padding
     <div class="skillgrid">
       <section class="skill skill-full" id="sk-full" hidden>
         <h2 id="fTitle">Full test</h2>
-        <p class="what">Listening, Reading and Writing in exam order. When you finish one part, the next one starts straight away, each with its own timer. Allow about 3 hours.</p>
         <div class="facts" id="fFacts"></div>
         <p class="status" id="fStatus" hidden></p>
         <div class="frow"><button class="btn btn-primary" id="fGo">Start full test</button><button class="textbtn" id="fOver" hidden>Start over</button></div>
       </section>
       <section class="skill" id="sk-reading">
         <h2>Reading</h2>
-        <p class="what">Academic Reading. Three passages, about 40 questions, 60 minutes.</p>
         <div class="facts" id="rFacts"></div>
         <p class="status" id="rStatus" hidden></p>
         <a class="btn btn-primary" id="rGo" href="reading.html">Go to Reading</a>
       </section>
       <section class="skill" id="sk-listening">
         <h2>Listening</h2>
-        <p class="what">One full test in four parts, 40 questions. 45 minutes to listen, then 5 minutes to check.</p>
         <div class="facts" id="lFacts"></div>
         <p class="status" id="lStatus" hidden></p>
         <a class="btn btn-primary" id="lGo" href="listening.html">Go to Listening</a>
       </section>
       <section class="skill" id="sk-writing">
         <h2>Writing</h2>
-        <p class="what">Academic Writing. One Task 1 and one Task 2 in 60 minutes. Your teacher marks it and you see model answers.</p>
         <div class="facts" id="wFacts"></div>
         <p class="status" id="wStatus" hidden></p>
         <a class="btn btn-primary" id="wGo" href="writing.html">Go to Writing</a>
       </section>
       <section class="skill" id="sk-speaking">
         <h2>Speaking</h2>
-        <p class="what">Parts 1, 2 and 3. Three Part 1 topics in up to 10 minutes, a cue card (1 minute to prepare, 2 minutes to talk), then two Part 3 discussion questions. Needs a microphone.</p>
         <div class="facts" id="sFacts"></div>
         <p class="status" id="sStatus" hidden></p>
         <a class="btn btn-primary" id="sGo" href="speaking.html">Go to Speaking</a>
