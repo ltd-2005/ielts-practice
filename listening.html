@@ -961,6 +961,8 @@ html body .btn .kbd{display:inline-flex;align-items:center;height:1.45em;padding
 </section>
 
 <script src="config.js"></script>
+<script src="test-config.js"></script>
+<script src="fulltest.js"></script>
 <script>
 /* Draws a test report onto a canvas and returns a JPEG blob/dataURL.
    Uses the app's grade() output. Always light theme, like a printed sheet. */
@@ -1202,12 +1204,13 @@ applyTheme();
 
 /* ---------- state ---------- */
 let profile = LS.get('ielts_profile', LS.get('irl_profile', LS.get('irt_profile', null)));
+const FULL = window.FT ? FT.section('listening') : null;  // the full test runs this page with #full
 let hist = null, cur = null, tick = null, warned = {};
 const K = {
   hist: () => 'irl_hist_' + slug(profile.name),
-  cur: () => 'irl_cur_' + slug(profile.name),
-  next: () => 'irl_next_' + slug(profile.name),
-  shuf: () => 'irl_shuf_' + slug(profile.name),
+  cur: () => (FULL ? 'irl_fcur_' : 'irl_cur_') + slug(profile.name),
+  next: () => (FULL ? 'irl_fnext_' : 'irl_next_') + slug(profile.name),
+  shuf: () => (FULL ? 'irl_fshuf_' : 'irl_shuf_') + slug(profile.name),
   newOnly: () => 'irl_newonly_' + slug(profile.name),
   clr: () => 'irl_clear_' + slug(profile.name)
 };
@@ -1256,6 +1259,7 @@ function pickTest(avoid){
   return from[Math.floor(Math.random() * from.length)];
 }
 function nextTest(){
+  if(FULL) return FULL.ids;
   const saved = LS.get(K.next(), null);
   if(saved && EX[saved] && (!newOnly() || !hist.done.includes(saved))) return saved;
   const t = pickTest(); LS.set(K.next(), t); LS.set(K.shuf(), 0); return t;
@@ -1264,6 +1268,7 @@ function nextTest(){
 /* ---------- home ---------- */
 function bestBand(){ return hist.attempts.reduce((m, a) => Math.max(m, a.band || 0), 0); }
 function enterHome(){
+  if(FULL){ location.href = 'index.html'; return; }
   stopAudio();
   loadHist(); renderHome(); show('screen-home');
   flushClears().then(() => gas('getHistory', profile.name, 'listening')).then(h => {
@@ -1816,6 +1821,7 @@ function doSubmit(){
   hist.attempts.push({id: cur.attemptId, date: cur.submittedAt, band: g.band, raw: g.raw, total: g.total, ex: [e.id]});
   if(!hist.done.includes(e.id)) hist.done.push(e.id);
   saveHist();
+  if(FULL){ p.fullTest = FULL.name; FT.done('listening', 'Band ' + g.band.toFixed(1)); }
   const ob = LS.get('irl_outbox', []); ob.push(p); LS.set('irl_outbox', ob);
   const done = cur; LS.del(K.cur()); cur = null;
   renderResults(g, done, answered);
@@ -1993,6 +1999,7 @@ function renderResults(g, done, answered){
     R.querySelectorAll('.rpart').forEach(p => p.classList.toggle('hidden', !p.querySelector('.ritem:not(.hidden)')));
   });
   $('#homeBtn').onclick = enterHome;
+  if(FULL) FT.afterResults('listening');
   show('screen-results');
   makeReport(g, {name: profile.name, submittedAt: done.submittedAt, attemptId: done.attemptId, subtitle: `IELTS Listening practice, ${e.title.toLowerCase()}`,
     facts: [['Listening time', fmt(done.listenElapsed)], ['Checking time', fmt(done.checkElapsed)], ['Answered', `${answered} of ${g.total}`]],
@@ -2033,11 +2040,12 @@ $('#homeFromTest').addEventListener('click', async () => {
   if(!cur || cur.status !== 'active'){ enterHome(); return; }
   const n = countAnswered();
   const ok = await dialog('Leave this test?',
-    `If you go back to the home page now, your answers${n ? ` (<b>${n}</b> so far)` : ''} and the time used will be lost and nothing is sent to your teacher. The same test will be waiting as your next one.`,
+    FULL ? 'If you leave now, this full test ends. Your work in this section is lost and nothing from it is sent to your teacher. To try again, start the full test over from the home screen.' : `If you go back to the home page now, your answers${n ? ` (<b>${n}</b> so far)` : ''} and the time used will be lost and nothing is sent to your teacher. The same test will be waiting as your next one.`,
     [{label:'Stay in the test', cls:'btn-primary'}, {label:'Leave and lose progress', cls:'btn-line', value:true}]);
   if(!ok) return;
   stopTick(); stopAudio();
   LS.set(K.next(), cur.testId); LS.del(K.cur()); cur = null;
+  if(FULL) FT.abandon();
   enterHome();
   toast('Test left. Your answers were cleared.');
 });
@@ -2113,7 +2121,17 @@ document.addEventListener('keydown',function(e){
 /* ---------- boot ---------- */
 if(!ONLINE){ const n = document.createElement('div'); n.className = 'preview-note'; n.textContent = ENDPOINT ? 'Results cannot be sent: the address in config.js is not a valid Apps Script web app URL.' : (window.IRT_CONFIG ? 'Results are not being sent yet: add your Apps Script web app URL to config.js.' : 'Preview: everything works here except emailing results.'); document.body.appendChild(n); setTimeout(() => n.remove(), 7000); }
 window.__irl = {isRight: (q, a) => isRight(q, a), renderTest: () => renderTest(), grade: () => grade(), get cur(){ return cur; }, EX, setAnswer: (k, v) => { getA()[k] = v; saveCur(); }, submit: () => doSubmit(), startCheck: a => startCheck(a), get audio(){ return audio; }, tickN: n => { for(let i = 0; i < n; i++){ if(cur.phase === 'listen') cur.listenElapsed++; else cur.checkElapsed++; } updateTimer(); }};
-if(profile && profile.name){ if(!LS.get('ielts_profile', null)) LS.set('ielts_profile', profile); enterHome(); } else if(location.hash !== '#check') location.replace('index.html');
+/* full test: an intro screen first, so the click that starts the section also lets audio and the microphone start */
+function fullBoot(){
+  loadHist(); flushOutbox();
+  const c = LS.get(K.cur(), null);
+  if(c && c.status === 'active' && EX[c.testId]){ cur = c; FT.intro({skill: 'listening', resume: true, onStart: () => startTest(false)}); return; }
+  if(c) LS.del(K.cur());
+  FT.intro({skill: 'listening', error: (!!EX[FULL.ids]) ? '' : 'This test is not set up correctly. Please tell your teacher.', onStart: () => $('#startBtn').click()});
+}
+if(FULL && FULL.redirect){ /* going back to the home screen */ }
+else if(FULL && profile && profile.name) fullBoot();
+else if(profile && profile.name){ if(!LS.get('ielts_profile', null)) LS.set('ielts_profile', profile); enterHome(); } else if(location.hash !== '#check') location.replace('index.html');
 if(location.hash === '#check') connectionTest();
 window.addEventListener('hashchange', () => { if(location.hash === '#check') connectionTest(); });
 })();

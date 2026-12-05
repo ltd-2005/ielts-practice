@@ -885,6 +885,8 @@ html body .btn .kbd{display:inline-flex;align-items:center;height:1.45em;padding
 </section>
 
 <script src="config.js"></script>
+<script src="test-config.js"></script>
+<script src="fulltest.js"></script>
 <script>
 /* Draws a test report onto a canvas and returns a JPEG blob/dataURL.
    Uses the app's grade() output. Always light theme, like a printed sheet. */
@@ -1133,12 +1135,13 @@ applyTheme();
 
 /* ---------- state ---------- */
 let profile = LS.get('ielts_profile', LS.get('irt_profile', null));
+const FULL = window.FT ? FT.section('reading') : null;  // the full test runs this page with #full
 let hist = null, cur = null, tick = null, partIdx = 0, warned = {};
 const K = {
   hist: () => 'irt_hist_' + slug(profile.name),
-  cur: () => 'irt_cur_' + slug(profile.name),
-  next: () => 'irt_next_' + slug(profile.name),
-  shuf: () => 'irt_shuf_' + slug(profile.name),
+  cur: () => (FULL ? 'irt_fcur_' : 'irt_cur_') + slug(profile.name),
+  next: () => (FULL ? 'irt_fnext_' : 'irt_next_') + slug(profile.name),
+  shuf: () => (FULL ? 'irt_fshuf_' : 'irt_shuf_') + slug(profile.name),
   newOnly: () => 'irt_newonly_' + slug(profile.name),
   clr: () => 'irt_clear_' + slug(profile.name)
 };
@@ -1193,6 +1196,7 @@ function pickTrio(avoid){
   return chosen;
 }
 function nextTrio(){
+  if(FULL) return FULL.ids;
   const saved = LS.get(K.next(), null);
   const only = newOnly();
   if(saved && saved.length === 3 && saved.every((id, i) => EX[id] && (!only || !isDone(id)) && EX[id].tier === TIERS[i])) return saved;
@@ -1202,6 +1206,7 @@ function nextTrio(){
 /* ---------- home ---------- */
 function bestBand(){ return hist.attempts.reduce((m, a) => Math.max(m, a.band || 0), 0); }
 function enterHome(){
+  if(FULL){ location.href = 'index.html'; return; }
   loadHist(); renderHome(); show('screen-home');
   flushClears().then(() => gas('getHistory', profile.name)).then(h => {
     if(!h) return;
@@ -1618,6 +1623,7 @@ function doSubmit(){
   hist.attempts.push({id: cur.attemptId, date: cur.submittedAt, band: g.band, raw: g.raw, total: g.total, ex: cur.exIds.slice()});
   cur.exIds.forEach(id => { if(!hist.done.includes(id)) hist.done.push(id); });
   saveHist();
+  if(FULL){ p.fullTest = FULL.name; FT.done('reading', 'Band ' + g.band.toFixed(1)); }
   const ob = LS.get('irt_outbox', []); ob.push(p); LS.set('irt_outbox', ob);
   const done = cur; LS.del(K.cur()); cur = null;
   renderResults(g, done, answered);
@@ -1774,6 +1780,7 @@ function renderResults(g, done, answered){
     R.querySelectorAll('.rpart').forEach(p => p.classList.toggle('hidden', !p.querySelector('.ritem:not(.hidden)')));
   });
   $('#homeBtn').onclick = enterHome;
+  if(FULL) FT.afterResults('reading');
   show('screen-results');
   makeReport(g, {name: profile.name, submittedAt: done.submittedAt, elapsed: done.elapsed, answered, attemptId: done.attemptId});
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1876,11 +1883,12 @@ $('#homeFromTest').addEventListener('click', async () => {
   if(!cur || cur.status !== 'active'){ enterHome(); return; }
   const n = countAnswered();
   const ok = await dialog('Leave this test?',
-    `If you go back to the home page now, your answers${n ? ` (<b>${n}</b> so far)` : ''} and the time used will be lost and nothing is sent to your teacher. The same three passages will be waiting as your next test.`,
+    FULL ? 'If you leave now, this full test ends. Your work in this section is lost and nothing from it is sent to your teacher. To try again, start the full test over from the home screen.' : `If you go back to the home page now, your answers${n ? ` (<b>${n}</b> so far)` : ''} and the time used will be lost and nothing is sent to your teacher. The same three passages will be waiting as your next test.`,
     [{label:'Stay in the test', cls:'btn-primary'}, {label:'Leave and lose progress', cls:'btn-line', value:true}]);
   if(!ok) return;
   stopTick();
   LS.set(K.next(), cur.exIds.slice()); LS.del(K.cur()); cur = null;
+  if(FULL) FT.abandon();
   enterHome();
   toast('Test left. Your answers were cleared.');
 });
@@ -1956,7 +1964,17 @@ document.addEventListener('keydown',function(e){
 /* ---------- boot ---------- */
 if(!ONLINE){ const n = document.createElement('div'); n.className = 'preview-note'; n.textContent = ENDPOINT ? 'Results cannot be sent: the address in config.js is not a valid Apps Script web app URL.' : (window.IRT_CONFIG ? 'Results are not being sent yet: add your Apps Script web app URL to config.js.' : 'Preview: everything works here except emailing results.'); document.body.appendChild(n); setTimeout(() => n.remove(), 7000); }
 window.__irt = {grade: () => grade(), get cur(){ return cur; }, EX, setAnswer: (id, k, v) => { getA(id)[k] = v; saveCur(); }, submit: () => doSubmit(), renderPart: i => renderPart(i), addClues: (r, c) => addClues(r, c)};
-if(profile && profile.name){ if(!LS.get('ielts_profile', null)) LS.set('ielts_profile', profile); enterHome(); } else if(location.hash !== '#check') location.replace('index.html');
+/* full test: an intro screen first, so the click that starts the section also lets audio and the microphone start */
+function fullBoot(){
+  loadHist(); flushOutbox();
+  const c = LS.get(K.cur(), null);
+  if(c && c.status === 'active' && (c.exIds || []).every(id => EX[id])){ cur = c; FT.intro({skill: 'reading', resume: true, onStart: () => startTest(false)}); return; }
+  if(c) LS.del(K.cur());
+  FT.intro({skill: 'reading', error: (FULL.ids.every(id => EX[id] && EX[id].questions)) ? '' : 'This test is not set up correctly. Please tell your teacher.', onStart: () => $('#startBtn').click()});
+}
+if(FULL && FULL.redirect){ /* going back to the home screen */ }
+else if(FULL && profile && profile.name) fullBoot();
+else if(profile && profile.name){ if(!LS.get('ielts_profile', null)) LS.set('ielts_profile', profile); enterHome(); } else if(location.hash !== '#check') location.replace('index.html');
 if(location.hash === '#check') connectionTest();
 window.addEventListener('hashchange', () => { if(location.hash === '#check') connectionTest(); });
 })();

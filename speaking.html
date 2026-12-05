@@ -946,6 +946,8 @@ html body .btn .kbd{display:inline-flex;align-items:center;height:1.45em;padding
 </section>
 
 <script src="config.js"></script>
+<script src="test-config.js"></script>
+<script src="fulltest.js"></script>
 <script src="vendor/lame.min.js"></script>
 <script>
 (() => {
@@ -1097,12 +1099,13 @@ function silence(){
 
 /* ---------- state ---------- */
 let profile = LS.get('ielts_profile', LS.get('irt_profile', LS.get('irl_profile', null)));
+const FULL = window.FT ? FT.section('speaking') : null;  // the full test runs this page with #full
 let hist = null, cur = null, loop = null, lastT = 0, wake = null, meterRaf = null;
 const K = {
   hist: () => 'irs_hist_' + slug(profile.name),
-  cur: () => 'irs_cur_' + slug(profile.name),
-  next: () => 'irs_next_' + slug(profile.name),
-  shuf: () => 'irs_shuf_' + slug(profile.name),
+  cur: () => (FULL ? 'irs_fcur_' : 'irs_cur_') + slug(profile.name),
+  next: () => (FULL ? 'irs_fnext_' : 'irs_next_') + slug(profile.name),
+  shuf: () => (FULL ? 'irs_fshuf_' : 'irs_shuf_') + slug(profile.name),
   newOnly: () => 'irs_newonly_' + slug(profile.name),
   clr: () => 'irs_clear_' + slug(profile.name)
 };
@@ -1156,6 +1159,7 @@ function pickSet(avoid){
   return {topics, card: cp[Math.floor(Math.random() * cp.length)]};
 }
 function nextSet(){
+  if(FULL) return FULL.ids;
   const s = LS.get(K.next(), null), only = newOnly();
   if(s && s.topics && s.topics.length === 3 && s.topics.every(id => TOP[id] && (!only || !isDone(id))) && CARD[s.card] && (!only || !isDone(s.card))) return s;
   const t = pickSet(); LS.set(K.next(), t); LS.set(K.shuf(), 0); return t;
@@ -1164,6 +1168,7 @@ function nextSet(){
 /* ---------- home ---------- */
 function enterHome(){
   stopLoop(); Rec.release(); keepAwake(false);
+  if(FULL){ location.href = 'index.html'; return; }
   loadHist(); renderHome(); show('screen-home');
   flushClears().then(() => gas('getHistory', profile.name, 'speaking')).then(h => {
     if(!h) return;
@@ -1481,6 +1486,7 @@ async function finish(){
     segments, card: {title: c.title, say: c.say, notes: done.notes || ''}, part1Seconds, prepSeconds, prepSkipped: !!done.prepSkipped, talkSeconds, endedEarly: !!done.endedEarly, part3Seconds, part3: p3.slice(),
     audioName: `Speaking-${profile.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')}-${done.submittedAt.slice(0, 10)}.mp3`
   };
+  if(FULL){ p.fullTest = FULL.name; FT.done('speaking', 'Recorded'); }
   try{ p.audio = await blobToB64(blob); }catch(e){ p.audio = ''; }
   try{ await DB.put('outbox', p); }catch(e){}
   LS.del(K.cur()); cur = null;
@@ -1543,6 +1549,7 @@ function renderResults(done, p, blob){
   $('#dlBtn').onclick = downloadAudio;
   R.querySelectorAll('.stamps button[data-t]').forEach(b => b.onclick = () => { const a = $('#player'); a.currentTime = +b.dataset.t; a.play().catch(() => {}); });
   $('#homeBtn').onclick = enterHome;
+  if(FULL) FT.afterResults('speaking');
   show('screen-results');
 }
 
@@ -1550,12 +1557,13 @@ function renderResults(done, p, blob){
 $('#homeFromResults').addEventListener('click', enterHome);
 $('#homeFromTest').addEventListener('click', async () => {
   if(!cur || cur.status !== 'active'){ enterHome(); return; }
-  const ok = await dialog('Leave this test?', 'If you go back to the home page now, your recordings so far will be deleted and nothing is sent to your teacher. The same topics will be waiting as your next test.',
+  const ok = await dialog('Leave this test?', FULL ? 'If you leave now, this full test ends. Your work in this section is lost and nothing from it is sent to your teacher. To try again, start the full test over from the home screen.' : 'If you go back to the home page now, your recordings so far will be deleted and nothing is sent to your teacher. The same topics will be waiting as your next test.',
     [{label:'Stay in the test', cls:'btn-primary'}, {label:'Leave and delete my recording', cls:'btn-line', value:true}]);
   if(!ok || !cur) return;
   stopLoop(); Rec.stop(); Rec.release();
   const aid = cur.attemptId;
   LS.set(K.next(), {topics: cur.topics, card: cur.card}); LS.del(K.cur()); cur = null;
+  if(FULL) FT.abandon();
   dropSegs(aid);
   enterHome();
   toast('Test left. Your recording was deleted.');
@@ -1612,7 +1620,17 @@ document.addEventListener('keydown',function(e){
 /* ---------- boot ---------- */
 if(!ONLINE){ const n = document.createElement('div'); n.className = 'preview-note'; n.textContent = ENDPOINT ? 'Recordings cannot be sent: the address in config.js is not a valid Apps Script web app URL.' : (window.IRT_CONFIG ? 'Recordings are not being sent yet: add your Apps Script web app URL to config.js.' : 'Preview: everything works here except emailing.'); document.body.appendChild(n); setTimeout(() => n.remove(), 7000); }
 window.__irs = {get cur(){ return cur; }, Rec, TOP, CARD, skip: s => { if(cur.phase === 'p1') cur.p1 += s; if(cur.phase === 'prep') cur.prep += s; if(cur.phase === 'talk') cur.talk += s; if(cur.phase === 'p3') cur.p3 += s; }, DB};
-if(profile && profile.name){ if(!LS.get('ielts_profile', null)) LS.set('ielts_profile', profile); enterHome(); } else location.replace('index.html');
+/* full test: an intro screen first, so the click that starts the section also lets audio and the microphone start */
+function fullBoot(){
+  loadHist(); flushOutbox();
+  const c = LS.get(K.cur(), null);
+  if(c && c.status === 'active' && (c.topics || []).every(id => TOP[id]) && CARD[c.card]){ cur = c; FT.intro({skill: 'speaking', resume: true, onStart: () => resumeTest()}); return; }
+  if(c) LS.del(K.cur());
+  FT.intro({skill: 'speaking', error: (FULL.ids.topics.length === 3 && FULL.ids.topics.every(id => TOP[id]) && !!CARD[FULL.ids.card]) ? '' : 'This test is not set up correctly. Please tell your teacher.', onStart: () => $('#startBtn').click()});
+}
+if(FULL && FULL.redirect){ /* going back to the home screen */ }
+else if(FULL && profile && profile.name) fullBoot();
+else if(profile && profile.name){ if(!LS.get('ielts_profile', null)) LS.set('ielts_profile', profile); enterHome(); } else location.replace('index.html');
 })();
 </script>
 <script>/* booklet-layer v2: bold word limits + desk scene */

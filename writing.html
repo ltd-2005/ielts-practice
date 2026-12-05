@@ -964,6 +964,8 @@ html body .wprompt .winstr{margin-top:.7em}
 </section>
 
 <script src="config.js"></script>
+<script src="test-config.js"></script>
+<script src="fulltest.js"></script>
 <script>
 (() => {
 'use strict';
@@ -1041,12 +1043,13 @@ applyTheme();
 
 /* ---------- state ---------- */
 let profile = LS.get('ielts_profile', LS.get('irt_profile', LS.get('irl_profile', null)));
+const FULL = window.FT ? FT.section('writing') : null;  // the full test runs this page with #full
 let hist = null, cur = null, tick = null, taskIdx = 0, boundIdx = null, warned = {};
 const K = {
   hist: () => 'irw_hist_' + slug(profile.name),
-  cur: () => 'irw_cur_' + slug(profile.name),
-  next: () => 'irw_next_' + slug(profile.name),
-  shuf: () => 'irw_shuf_' + slug(profile.name),
+  cur: () => (FULL ? 'irw_fcur_' : 'irw_cur_') + slug(profile.name),
+  next: () => (FULL ? 'irw_fnext_' : 'irw_next_') + slug(profile.name),
+  shuf: () => (FULL ? 'irw_fshuf_' : 'irw_shuf_') + slug(profile.name),
   newOnly: () => 'irw_newonly_' + slug(profile.name),
   types: () => 'irw_types_' + slug(profile.name),
   clr: () => 'irw_clear_' + slug(profile.name)
@@ -1107,6 +1110,7 @@ function pickOne(list, avoid){
 }
 const pickPair = avoid => [pickOne(TASK1, avoid && avoid[0]), pickOne(TASK2, avoid && avoid[1])];
 function nextPair(){
+  if(FULL) return FULL.ids;
   const saved = LS.get(K.next(), null), only = newOnly();
   if(saved && saved.length === 2 && saved.every((id, i) => EX[id] && EX[id].task === i + 1 && typeOk(EX[id]) && (!only || !isDone(id)))) return saved;
   const t = pickPair(); LS.set(K.next(), t); LS.set(K.shuf(), 0); return t;
@@ -1114,6 +1118,7 @@ function nextPair(){
 
 /* ---------- home ---------- */
 function enterHome(){
+  if(FULL){ location.href = 'index.html'; return; }
   stopTick();
   loadHist(); renderHome(); show('screen-home');
   flushClears().then(() => gas('getHistory', profile.name, 'writing')).then(h => {
@@ -1233,6 +1238,13 @@ $('#startBtn').addEventListener('click', () => {
   saveCur(); LS.del(K.next()); LS.del(K.shuf());
   startTest(true);
 });
+
+// the full test sets its own two questions, so the question-type filter does not apply
+function fullStartWriting(){
+  cur = {attemptId: uid(), ids: FULL.ids.slice(), answers: ['', ''], elapsed: 0, startedAt: new Date().toISOString(), task: 0, status: 'active', sessions: 1, shuffles: 0};
+  saveCur();
+  startTest(true);
+}
 
 /* ---------- clearing past attempts ---------- */
 function flushClears(){
@@ -1448,6 +1460,7 @@ async function doSubmit(){
     raw: 0, total: 0, scaled: 0, band: 0, tasks, exercises: done.ids.map(id => ({id})), mistakes: [], docxName: docName(profile.name, done.submittedAt)
   };
   // keep the essays safe before anything else can fail
+  if(FULL){ p.fullTest = FULL.name; FT.done('writing', 'Submitted'); }
   const ob = LS.get('irw_outbox', []); ob.push(p); LS.set('irw_outbox', ob);
   LS.del(K.cur()); cur = null; boundIdx = null;
   renderResults(done, tasks, p);
@@ -1518,6 +1531,7 @@ function renderResults(done, tasks, p){
     </section>`; }).join('')}
     <div class="end"><button class="btn btn-primary" id="homeBtn">Back to home</button></div>`;
   $('#homeBtn').onclick = enterHome;
+  if(FULL) FT.afterResults('writing');
   show('screen-results');
 }
 
@@ -1528,11 +1542,12 @@ $('#homeFromTest').addEventListener('click', async () => {
   saveText();
   const n = words(cur.answers[0]) + words(cur.answers[1]);
   const ok = await dialog('Leave this test?',
-    `If you go back to the home page now, your writing${n ? ` (<b>${plural(n, 'word')}</b> so far)` : ''} and the time used will be lost and nothing is sent to your teacher. The same two questions will be waiting as your next test.`,
+    FULL ? 'If you leave now, this full test ends. Your work in this section is lost and nothing from it is sent to your teacher. To try again, start the full test over from the home screen.' : `If you go back to the home page now, your writing${n ? ` (<b>${plural(n, 'word')}</b> so far)` : ''} and the time used will be lost and nothing is sent to your teacher. The same two questions will be waiting as your next test.`,
     [{label:'Stay in the test', cls:'btn-primary'}, {label:'Leave and lose my writing', cls:'btn-line', value:true}]);
   if(!ok) return;
   stopTick();
   LS.set(K.next(), cur.ids.slice()); LS.del(K.cur()); cur = null; boundIdx = null;
+  if(FULL) FT.abandon();
   enterHome();
   toast('Test left. Your writing was cleared.');
 });
@@ -1588,7 +1603,17 @@ document.addEventListener('keydown',function(e){
 /* ---------- boot ---------- */
 if(!ONLINE){ const n = document.createElement('div'); n.className = 'preview-note'; n.textContent = ENDPOINT ? 'Writing cannot be sent: the address in config.js is not a valid Apps Script web app URL.' : (window.IRT_CONFIG ? 'Writing is not being sent yet: add your Apps Script web app URL to config.js.' : 'Preview: everything works here except emailing.'); document.body.appendChild(n); setTimeout(() => n.remove(), 7000); }
 window.__irw = {get cur(){ return cur; }, EX, setText: (i, t) => { cur.answers[i] = t; saveCur(); if(i === boundIdx) $('#essay').value = t; renderCounts(); }, submit: () => doSubmit(), buildDocx: info => buildDocx(info), tick: n => { cur.elapsed += n; updateTimer(); }};
-if(profile && profile.name){ if(!LS.get('ielts_profile', null)) LS.set('ielts_profile', profile); enterHome(); } else location.replace('index.html');
+/* full test: an intro screen first, so the click that starts the section also lets audio and the microphone start */
+function fullBoot(){
+  loadHist(); flushOutbox();
+  const c = LS.get(K.cur(), null);
+  if(c && c.status === 'active' && (c.ids || []).every(id => EX[id])){ cur = c; FT.intro({skill: 'writing', resume: true, onStart: () => startTest(false)}); return; }
+  if(c) LS.del(K.cur());
+  FT.intro({skill: 'writing', error: (FULL.ids.length === 2 && FULL.ids.every((id, i) => EX[id] && EX[id].task === i + 1)) ? '' : 'This test is not set up correctly. Please tell your teacher.', onStart: () => fullStartWriting()});
+}
+if(FULL && FULL.redirect){ /* going back to the home screen */ }
+else if(FULL && profile && profile.name) fullBoot();
+else if(profile && profile.name){ if(!LS.get('ielts_profile', null)) LS.set('ielts_profile', profile); enterHome(); } else location.replace('index.html');
 })();
 </script>
 <script>/* booklet-layer v2: bold word limits + desk scene */
