@@ -603,6 +603,9 @@ a.btn{text-decoration:none}
 .skill .facts{margin-top:0}
 .skill .status{margin:0;font-weight:700;color:var(--accent)}
 .skill .btn{align-self:flex-start;margin-top:auto}
+.skill-full{grid-column:1/-1}
+.skill-full .frow{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin-top:auto}
+.skill-full .frow .btn{margin-top:0}
 .skill .grow{flex:1}
 @media (max-width:760px){.skillgrid{grid-template-columns:1fr}.skill .btn{align-self:stretch}}
 </style>
@@ -869,6 +872,13 @@ html body .btn .kbd{display:inline-flex;align-items:center;height:1.45em;padding
     <h1 id="homeHello"></h1>
     <p class="lede" id="homeLede">Choose a skill. Your progress in each one is saved on this device.</p>
     <div class="skillgrid">
+      <section class="skill skill-full" id="sk-full" hidden>
+        <h2 id="fTitle">Full test</h2>
+        <p class="what">All four skills in exam order: Listening, Reading, Writing, then Speaking. Each section keeps its own timer, and you go straight from one section to the next. Allow about 3 hours.</p>
+        <div class="facts" id="fFacts"></div>
+        <p class="status" id="fStatus" hidden></p>
+        <div class="frow"><button class="btn btn-primary" id="fGo">Start full test</button><button class="textbtn" id="fOver" hidden>Start over</button></div>
+      </section>
       <section class="skill" id="sk-reading">
         <h2>Reading</h2>
         <p class="what">Academic Reading. Three passages, about 40 questions, 60 minutes.</p>
@@ -901,6 +911,8 @@ html body .btn .kbd{display:inline-flex;align-items:center;height:1.45em;padding
   </main>
 </section>
 
+<script src="test-config.js"></script>
+<script src="fulltest.js"></script>
 <script>
 (() => {
 'use strict';
@@ -951,6 +963,28 @@ function skillCard(prefix, facts, status, go, label, noBand){
   $(status).hidden = !active; if(active) $(status).textContent = 'You have a test in progress.';
   $(go).textContent = active ? `Resume ${label} test` : `Go to ${label}`;
 }
+function renderFull(){
+  const card = $('#sk-full'), c = window.FT && FT.cfg();
+  card.hidden = !c; if(!c) return;
+  const st = FT.state(profile.name), name = profile.name;
+  $('#fTitle').textContent = /test/i.test(c.name) ? c.name : 'Full test: ' + c.name;
+  const going = st && st.step < FT.ORDER.length, finished = st && st.step >= FT.ORDER.length;
+  $('#fFacts').innerHTML = FT.ORDER.map((k, i) => `<span>${i + 1}. ${FT.LABEL[k]}${st && st.results[k] ? ` <b>${st.results[k]}</b>` : ''}</span>`).join('');
+  $('#fStatus').hidden = !st;
+  if(going) $('#fStatus').textContent = st.step ? `Test in progress. ${FT.LABEL[FT.ORDER[st.step]]} is next.` : 'Test in progress. Listening is first.';
+  if(finished) $('#fStatus').textContent = `You finished this test on ${new Date(st.finishedAt).toLocaleDateString('en-GB', {day:'numeric', month:'long'})}.`;
+  $('#fGo').textContent = going ? `Continue: ${FT.LABEL[FT.ORDER[st.step]]}` : finished ? 'Take the test again' : 'Start full test';
+  $('#fOver').hidden = !going;
+  $('#fGo').onclick = async () => {
+    if(going){ location.href = FT.url(FT.ORDER[st.step]); return; }
+    if(!(await dialog('Start the full test?', 'You will take Listening, Reading, Writing and Speaking one after another, about 3 hours in all. Each section has its own timer, which starts when you press Start on that section.', [{label:'Not now'}, {label:'Start', cls:'btn-primary', value:true}]))) return;
+    location.href = FT.start(name);
+  };
+  $('#fOver').onclick = async () => {
+    if(!(await dialog('Start the full test over?', 'Your progress in this full test will be lost and you begin again with Listening. Sections you already finished have been sent to your teacher.', [{label:'Cancel'}, {label:'Start over', cls:'btn-primary', value:true}]))) return;
+    location.href = FT.start(name);
+  };
+}
 function enterHome(){
   const first = profile.name.split(' ').slice(-1)[0];
   $('#homeWho').textContent = profile.name;
@@ -959,6 +993,7 @@ function enterHome(){
   skillCard('irl_', '#lFacts', '#lStatus', '#lGo', 'Listening');
   skillCard('irw_', '#wFacts', '#wStatus', '#wGo', 'Writing', true);
   skillCard('irs_', '#sFacts', '#sStatus', '#sGo', 'Speaking', true);
+  renderFull();
   show('screen-home');
 }
 function initWelcome(){ show('screen-welcome'); $('#nameInput').value = ''; setTimeout(() => $('#nameInput').focus(), 250); }
