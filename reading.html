@@ -301,6 +301,12 @@ h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.02em}
 .ptext .rp{padding:4px 22px 22px;font-size:1.02rem;line-height:1.75;max-height:70vh;overflow-y:auto;border-top:1px solid var(--rule)}
 .ptext[open] .rp{animation:paneIn .35s var(--ease) both}
 .rp p{margin:0 0 1em}
+mark.uhl{background:#ffd23f;color:#16181d;padding:1px 0;border-radius:2px;cursor:pointer;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.hlbar{position:fixed;z-index:60;display:flex;gap:4px;padding:4px;background:var(--surface,#fff);border:1.5px solid var(--ink,#16181d);border-radius:10px;box-shadow:0 3px 0 var(--ink,#16181d)}
+.hlbar[hidden]{display:none}
+.hlbar button{font:600 .85rem "Bricolage Grotesque",sans-serif;padding:8px 12px;min-height:36px;border:0;border-radius:7px;background:var(--sun,#ffd23f);color:#1a1500;cursor:pointer}
+.hlbar button[data-a=del]{background:var(--sunk,#eee);color:var(--ink,#16181d)}
+.hlbar button[hidden]{display:none}
 mark.clue{background:#ffe57a;color:#16181d;padding:1px 0;border-radius:1px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .cn{display:inline-block;margin:0 3px 0 1px;padding:0 4px;font-size:.78em;font-weight:800;line-height:1.35;color:#16181d;background:#ffd23f;border-radius:2px;cursor:pointer;vertical-align:1px;transition:transform .15s}
 .cn:hover{transform:translateY(-1px)}
@@ -1353,7 +1359,7 @@ function renderPart(i){
   moveTabLine();
   const pin = $('#pin'), qin = $('#qin');
   pin.innerHTML = `<h2 class="ptitle">${esc(e.title)}</h2><div class="pmeta"><span>Part ${i+1}</span></div>` + e.passage;
-  unwrapExtras(pin);
+  unwrapExtras(pin); HL.hide(); HL.paint();
   qin.innerHTML = e.blocks.map(b => `<section class="qsec"><h3>${esc(b.head)}</h3><div class="qb">${b.html}</div></section>`).join('');
   [pin, qin].forEach(r => r.querySelectorAll('table').forEach(t => { const w = document.createElement('div'); w.className = 'tbl'; t.replaceWith(w); w.appendChild(t); }));
   hydrate(id, qin);
@@ -1362,6 +1368,89 @@ function renderPart(i){
   $('#nextBtn').textContent = i < cur.exIds.length - 1 ? 'Next part' : 'Review and submit';
   renderNav();
 }
+
+/* ---------- student highlighter (passage only) ---------- */
+const HL = (() => {
+  let bar = null, timer = 0;
+  const pin = () => $('#pin');
+  const list = () => ((cur.hl = cur.hl || {})[partIdx] = (cur.hl[partIdx] || []));
+  const textNodes = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), a = []; let n; while((n = w.nextNode())) a.push(n); return a; };
+  const offset = (root, node, off) => { const r = document.createRange(); r.setStart(root, 0); r.setEnd(node, off); return r.toString().length; };
+  function merge(rs){ rs = rs.filter(r => r[1] > r[0]).sort((a, b) => a[0] - b[0]); const o = []; rs.forEach(r => { const l = o[o.length - 1]; if(l && r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else o.push([r[0], r[1]]); }); return o; }
+  function clear(root){ root.querySelectorAll('mark.uhl').forEach(m => { m.replaceWith(...m.childNodes); }); root.normalize(); }
+  function paint(){
+    const root = pin(); if(!root || !cur) return;
+    clear(root);
+    const rs = (cur.hl && cur.hl[partIdx]) || []; if(!rs.length) return;
+    let pos = 0;
+    textNodes(root).forEach(n => {
+      const len = n.nodeValue.length, a = pos, b = pos + len; pos = b;
+      const segs = rs.map(r => [Math.max(r[0], a) - a, Math.min(r[1], b) - a]).filter(r => r[1] > r[0]);
+      if(!segs.length) return;
+      let cut = 0; const frag = document.createDocumentFragment();
+      segs.forEach(([x, y]) => {
+        if(x > cut) frag.appendChild(document.createTextNode(n.nodeValue.slice(cut, x)));
+        const m = document.createElement('mark'); m.className = 'uhl'; m.textContent = n.nodeValue.slice(x, y); frag.appendChild(m); cut = y;
+      });
+      if(cut < len) frag.appendChild(document.createTextNode(n.nodeValue.slice(cut)));
+      n.replaceWith(frag);
+    });
+  }
+  function selRange(){
+    const sel = window.getSelection(); if(!sel || !sel.rangeCount) return null;
+    const r = sel.getRangeAt(0), root = pin();
+    if(!root || !root.contains(r.commonAncestorContainer)) return null;
+    return r;
+  }
+  const markOf = r => { const el = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement; return el && el.closest('mark.uhl'); };
+  function markRange(m){ const root = pin(); return [offset(root, m.firstChild, 0), offset(root, m.lastChild, m.lastChild.nodeValue.length)]; }
+  function hide(){ if(bar) bar.hidden = true; }
+  function show(r, kind){
+    if(!bar){
+      bar = document.createElement('div'); bar.className = 'hlbar'; bar.hidden = true;
+      bar.innerHTML = '<button type="button" data-a="add">Highlight</button><button type="button" data-a="del">Remove highlight</button>';
+      bar.addEventListener('pointerdown', e => e.preventDefault());
+      bar.addEventListener('mousedown', e => e.preventDefault());
+      bar.addEventListener('click', e => { const b = e.target.closest('button'); if(b) act(b.dataset.a); });
+      document.body.appendChild(bar);
+    }
+    const rects = r.getClientRects(), last = rects.length ? rects[rects.length - 1] : r.getBoundingClientRect();
+    bar.querySelector('[data-a=add]').hidden = kind === 'mark';
+    bar.querySelector('[data-a=del]').hidden = kind === 'plain';
+    bar.hidden = false;
+    const w = bar.offsetWidth, h = bar.offsetHeight;
+    const x = Math.min(Math.max(8, last.right - w / 2), window.innerWidth - w - 8);
+    let y = last.bottom + 10; if(y + h > window.innerHeight - 8) y = Math.max(8, (rects[0] || last).top - h - 10);
+    bar.style.left = x + 'px'; bar.style.top = y + 'px';
+  }
+  function update(){
+    const scr = document.getElementById('screen-test');
+    if(!cur || !pin() || !scr || scr.classList.contains('hidden')) return hide();
+    const sel = window.getSelection(), r = selRange();
+    if(!r) return hide();
+    if(sel.isCollapsed){ const m = markOf(r); return m ? show(r, 'mark') : hide(); }
+    if(!r.toString().trim()) return hide();
+    let touches = false; pin().querySelectorAll('mark.uhl').forEach(m => { if(r.intersectsNode(m)) touches = true; });
+    show(r, touches ? 'both' : 'plain');
+  }
+  function act(a){
+    const sel = window.getSelection(), r = selRange(); if(!r) return hide();
+    let s, e;
+    if(sel.isCollapsed){ const m = markOf(r); if(!m) return hide(); [s, e] = markRange(m); }
+    else { const root = pin(); s = offset(root, r.startContainer, r.startOffset); e = offset(root, r.endContainer, r.endOffset); }
+    if(e < s) [s, e] = [e, s];
+    let next;
+    if(a === 'add') next = merge(list().concat([[s, e]]));
+    else { next = []; list().forEach(([x, y]) => { if(y <= s || x >= e) next.push([x, y]); else { if(x < s) next.push([x, s]); if(y > e) next.push([e, y]); } }); next = merge(next); }
+    cur.hl[partIdx] = next; saveCur();
+    sel.removeAllRanges(); hide(); paint();
+  }
+  document.addEventListener('selectionchange', () => { clearTimeout(timer); timer = setTimeout(update, 120); });
+  document.addEventListener('mouseup', () => setTimeout(update, 0));
+  window.addEventListener('scroll', hide, true);
+  window.addEventListener('resize', hide);
+  return {paint, hide};
+})();
 const getA = id => cur.answers[id] || (cur.answers[id] = {});
 function setA(id, key, val){ getA(id)[key] = val; saveCur(); renderNav(); }
 function blueNum(box, n, strict){
