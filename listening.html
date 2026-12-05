@@ -1821,7 +1821,7 @@ function doSubmit(){
   hist.attempts.push({id: cur.attemptId, date: cur.submittedAt, band: g.band, raw: g.raw, total: g.total, ex: [e.id]});
   if(!hist.done.includes(e.id)) hist.done.push(e.id);
   saveHist();
-  if(FULL){ p.fullTest = FULL.name; FT.done('listening', 'Band ' + g.band.toFixed(1)); }
+  if(FULL){ p.fullTest = FULL.name; p.fullRun = FT.run(); p.fullLast = FT.last('listening'); FT.done('listening', 'Band ' + g.band.toFixed(1)); }
   const ob = LS.get('irl_outbox', []); ob.push(p); LS.set('irl_outbox', ob);
   const done = cur; LS.del(K.cur()); cur = null;
   renderResults(g, done, answered);

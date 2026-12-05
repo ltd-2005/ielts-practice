@@ -1623,7 +1623,7 @@ function doSubmit(){
   hist.attempts.push({id: cur.attemptId, date: cur.submittedAt, band: g.band, raw: g.raw, total: g.total, ex: cur.exIds.slice()});
   cur.exIds.forEach(id => { if(!hist.done.includes(id)) hist.done.push(id); });
   saveHist();
-  if(FULL){ p.fullTest = FULL.name; FT.done('reading', 'Band ' + g.band.toFixed(1)); }
+  if(FULL){ p.fullTest = FULL.name; p.fullRun = FT.run(); p.fullLast = FT.last('reading'); FT.done('reading', 'Band ' + g.band.toFixed(1)); }
   const ob = LS.get('irt_outbox', []); ob.push(p); LS.set('irt_outbox', ob);
   const done = cur; LS.del(K.cur()); cur = null;
   renderResults(g, done, answered);
