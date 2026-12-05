@@ -32,8 +32,8 @@ window.FT = (function(){
        !c.speaking || !Array.isArray(c.speaking.topics) || c.speaking.topics.length !== 3 || typeof c.speaking.card !== 'string') return null;
     return c;
   }
-  // a change to the test in test-config.js makes old progress void
-  const keyOf = c => JSON.stringify([c.name, c.listening, c.reading, c.writing, c.speaking.topics, c.speaking.card]);
+  // a change to the exercises in test-config.js makes old progress void (renaming the test does not)
+  const keyOf = c => JSON.stringify([c.listening, c.reading, c.writing, c.speaking.topics, c.speaking.card]);
   const stKey = name => 'ielts_full_' + slug(name);
   function state(name){
     const c = cfg(); if(!c) return null;

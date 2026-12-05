@@ -8,7 +8,7 @@
 //   speaking:  three Part 1 topic ids and one cue card id (the cue card brings its own Part 3 questions)
 window.IELTS_FULL_TEST = {
   enabled: true,
-  name: 'Full test 1',
+  name: 'Test: December 5, 2026',
   listening: 'L17',
   reading: ['R24-2', 'R24-4', 'R24-8'],
   writing: ['W1-DG-31', 'W2-OP-23'],
