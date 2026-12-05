@@ -874,7 +874,7 @@ html body .btn .kbd{display:inline-flex;align-items:center;height:1.45em;padding
     <div class="skillgrid">
       <section class="skill skill-full" id="sk-full" hidden>
         <h2 id="fTitle">Full test</h2>
-        <p class="what">All four skills in exam order: Listening, Reading, Writing, then Speaking. Each section keeps its own timer, and you go straight from one section to the next. Allow about 3 hours.</p>
+        <p class="what">Listening, Reading and Writing in exam order. When you finish one part, the next one starts straight away, each with its own timer. Allow about 3 hours.</p>
         <div class="facts" id="fFacts"></div>
         <p class="status" id="fStatus" hidden></p>
         <div class="frow"><button class="btn btn-primary" id="fGo">Start full test</button><button class="textbtn" id="fOver" hidden>Start over</button></div>
@@ -977,7 +977,7 @@ function renderFull(){
   $('#fOver').hidden = !going;
   $('#fGo').onclick = async () => {
     if(going){ location.href = FT.url(FT.ORDER[st.step]); return; }
-    if(!(await dialog('Start the full test?', 'You will take Listening, Reading, Writing and Speaking one after another, about 3 hours in all. Each section has its own timer, which starts when you press Start on that section.', [{label:'Not now'}, {label:'Start', cls:'btn-primary', value:true}]))) return;
+    if(!(await dialog('Start the full test?', 'You will take Listening, Reading and Writing one after another, about 3 hours in all. When you finish one part, the next one starts straight away with its own timer. Your scores appear at the end.', [{label:'Not now'}, {label:'Start', cls:'btn-primary', value:true}]))) return;
     location.href = FT.start(name);
   };
   $('#fOver').onclick = async () => {

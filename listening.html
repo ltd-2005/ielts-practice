@@ -1825,7 +1825,8 @@ function doSubmit(){
   const ob = LS.get('irl_outbox', []); ob.push(p); LS.set('irl_outbox', ob);
   const done = cur; LS.del(K.cur()); cur = null;
   renderResults(g, done, answered);
-  send(p);
+  const sent = send(p);
+  if(FULL) FT.next('listening', sent);
 }
 function setMail(state, text, detail){
   const m = $('#mail'); if(!m) return;
@@ -1837,7 +1838,7 @@ function send(p){
   const m = $('#mail'); if(m) m.dataset.id = p.attemptId;
   if(!ONLINE){ setMail('wait', 'Preview: results are not emailed from this preview.'); return; }
   setMail('wait', 'Sending your results to your teacher...');
-  gas('submitAttempt', p).then(r => {
+  return gas('submitAttempt', p).then(r => {
     if(r && r.unconfirmed){ setMail('ok', 'Results sent. Your browser could not confirm delivery, so the app will check again next time you open it.'); return; }
     LS.set('irl_outbox', LS.get('irl_outbox', []).filter(x => x.attemptId !== p.attemptId));
     setMail('ok', 'Your teacher has received these results.');
