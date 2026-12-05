@@ -1460,7 +1460,7 @@ async function doSubmit(){
     raw: 0, total: 0, scaled: 0, band: 0, tasks, exercises: done.ids.map(id => ({id})), mistakes: [], docxName: docName(profile.name, done.submittedAt)
   };
   // keep the essays safe before anything else can fail
-  if(FULL){ p.fullTest = FULL.name; FT.done('writing', 'Submitted'); }
+  if(FULL){ p.fullTest = FULL.name; p.fullRun = FT.run(); p.fullLast = FT.last('writing'); FT.done('writing', 'Submitted'); }
   const ob = LS.get('irw_outbox', []); ob.push(p); LS.set('irw_outbox', ob);
   LS.del(K.cur()); cur = null; boundIdx = null;
   renderResults(done, tasks, p);

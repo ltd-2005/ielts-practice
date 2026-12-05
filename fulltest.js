@@ -45,9 +45,12 @@ window.FT = (function(){
   function start(name){
     const c = cfg(); if(!c) return null;
     clearSections(name);
-    save({key: keyOf(c), name: c.name, step: 0, startedAt: new Date().toISOString(), results: {}}, name);
+    save({key: keyOf(c), name: c.name, run: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), step: 0, startedAt: new Date().toISOString(), results: {}}, name);
     return url(ORDER[0]);
   }
+  // the id that ties the parts of one test run together, so the teacher gets them in one email
+  const run = () => { const s = state(); return s && s.run ? s.run : ''; };
+  const last = skill => ORDER[ORDER.length - 1] === skill;
   function abandon(name){ clearSections(name || profileName()); LS.del(stKey(name || profileName())); }
 
   // Called at the top of each skill page. null: normal practice. {redirect:true}: leave for the home screen.
@@ -159,5 +162,5 @@ window.FT = (function(){
     b.onclick = () => { location.href = 'index.html'; };
   }
 
-  return {ORDER, LABEL, cfg, state, start, abandon, section, done, intro, next, afterResults, confirmBox, url, preview};
+  return {ORDER, LABEL, run, last, cfg, state, start, abandon, section, done, intro, next, afterResults, confirmBox, url, preview};
 })();
