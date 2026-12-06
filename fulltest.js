@@ -147,6 +147,80 @@ window.FT = (function(){
     Promise.race([Promise.all([Promise.resolve(sent).catch(() => {}), wait(1500)]), wait(20000)]).then(() => { location.href = url(nxt); });
   }
   // The results screen of the last section: a short summary and the way home.
+
+  /* ---------- result reports: kept on this device so the last screen can offer them all ---------- */
+  const DB = 'ielts_full_reports';
+  function idb(){
+    return new Promise((res, rej) => {
+      try{
+        const r = indexedDB.open(DB, 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('f');
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      }catch(e){ rej(e); }
+    });
+  }
+  const rkey = (skill, runId) => slug(profileName()) + '|' + (runId || run()) + '|' + skill;
+  async function saveReport(skill, blob, name){
+    try{
+      if(!blob) return;
+      const db = await idb(), k = rkey(skill);
+      await new Promise((res, rej) => { const t = db.transaction('f', 'readwrite'); t.objectStore('f').put({blob, name, type: blob.type}, k); t.oncomplete = res; t.onerror = () => rej(t.error); });
+      db.close();
+      document.dispatchEvent(new Event('ft-report'));
+    }catch(e){}
+  }
+  async function getReports(){
+    const out = {};
+    try{
+      const db = await idb();
+      await Promise.all(ORDER.map(k => new Promise(res => { const q = db.transaction('f').objectStore('f').get(rkey(k)); q.onsuccess = () => { if(q.result) out[k] = q.result; res(); }; q.onerror = () => res(); })));
+      db.close();
+    }catch(e){}
+    return out;
+  }
+  function saveAs(blob, name){
+    const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+  }
+  // a plain zip (no compression; the reports are already compressed)
+  const CRC = (() => { const t = []; for(let n = 0; n < 256; n++){ let c = n; for(let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = u8 => { let c = 0xFFFFFFFF; for(let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  async function makeZip(files){
+    const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+    const d = new Date(), time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    for(const f of files){
+      const data = new Uint8Array(await f.blob.arrayBuffer()), nm = enc.encode(f.name), crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+      parts.push(h.buffer, nm, data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+      c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+      cen.push(c.buffer, nm);
+      off += 30 + nm.length + data.length;
+    }
+    const csize = cen.reduce((a, b) => a + (b.byteLength || b.length), 0);
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...cen, e.buffer], {type: 'application/zip'});
+  }
+  async function downloadAll(){
+    const r = await getReports(), files = ORDER.filter(k => r[k]).map(k => ({name: LABEL[k] + ' - ' + r[k].name, blob: r[k].blob}));
+    if(!files.length) return;
+    if(files.length === 1){ saveAs(files[0].blob, files[0].name); return; }
+    const who = (profileName() || 'student').replace(/[\\/:*?"<>|]+/g, '').trim();
+    saveAs(await makeZip(files), `${who} - full test reports.zip`);
+  }
+  async function renderDownloads(){
+    const box = document.getElementById('ftDl'); if(!box) return;
+    const r = await getReports(), have = ORDER.filter(k => r[k]);
+    box.innerHTML = `<button class="btn btn-primary" id="ftDlAll" ${have.length ? '' : 'disabled'}>${have.length ? 'Download all reports' : 'Preparing your reports...'}</button>`
+      + have.map(k => `<button class="btn btn-line" data-k="${k}">${LABEL[k]} report</button>`).join('');
+    box.querySelector('#ftDlAll').onclick = downloadAll;
+    box.querySelectorAll('button[data-k]').forEach(b => { b.onclick = () => saveAs(r[b.dataset.k].blob, r[b.dataset.k].name); });
+  }
+  document.addEventListener('ft-report', renderDownloads);
   function afterResults(skill){
     const b = document.getElementById('homeBtn'); if(!b) return;
     const i = ORDER.indexOf(skill); if(i < ORDER.length - 1) return;
@@ -158,9 +232,13 @@ window.FT = (function(){
       p.textContent = 'Full test finished. ' + (bands ? bands + '. ' : '') + 'Your teacher will mark your writing.';
       end.insertBefore(p, b); end.style.display = 'flex'; end.style.flexDirection = 'column'; end.style.alignItems = 'flex-start';
     }
+    if(end && !document.getElementById('ftDl')){
+      const d = document.createElement('div'); d.id = 'ftDl'; d.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;margin:0 0 16px';
+      end.insertBefore(d, b); renderDownloads();
+    }
     b.textContent = 'Back to home';
     b.onclick = () => { location.href = 'index.html'; };
   }
 
-  return {ORDER, LABEL, run, last, cfg, state, start, abandon, section, done, intro, next, afterResults, confirmBox, url, preview};
+  return {ORDER, LABEL, run, last, cfg, state, start, abandon, section, done, intro, next, afterResults, saveReport, confirmBox, url, preview};
 })();

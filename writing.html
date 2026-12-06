@@ -1525,6 +1525,7 @@ function offerDoc(blob, name){
   const txt = $('#saveTxt'), btn = $('#dlBtn'); if(!txt) return;
   if(!blob){ txt.textContent = "Couldn't create the Word file on this device. Your writing is still on this page and was sent to your teacher as text."; return; }
   docFile = {url: URL.createObjectURL(blob), name};
+  if(FULL) FT.saveReport('writing', blob, name);
   btn.onclick = downloadDoc; btn.disabled = false; $('#saveBox').classList.add('ready');
   txt.innerHTML = `<b>${esc(name)}</b>Your Word copy is ready. Use the button below to download it.`;
 }

@@ -1973,6 +1973,7 @@ async function makeReport(g, info){
     const blob = await new Promise(res => { try{ cv.toBlob(res, 'image/jpeg', 0.92); }catch(e){ res(null); } });
     url = blob ? URL.createObjectURL(blob) : cv.toDataURL('image/jpeg', 0.92);
     reportFile = {url, name: window.IRTReport.fileName(info)};
+    if(FULL && blob) FT.saveReport('reading', blob, reportFile.name);
     // small, low-resolution preview only; the full report is the downloaded file
     const tc = document.createElement('canvas'), tw = 120, th = Math.round(cv.height * tw / cv.width);
     tc.width = tw; tc.height = th; tc.getContext('2d').drawImage(cv, 0, 0, tw, th);
