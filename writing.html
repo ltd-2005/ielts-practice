@@ -1424,7 +1424,7 @@ async function buildDocx(info){
     const t = info.tasks[i], e = EX[t.id];
     if(i > 0) body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
     body += wPara(`Task ${e.task}: ${e.type}`, {b: true, sz: 28, keep: true});
-    body += e.prompt.map(l => wPara(l, {shade: true})).join('') + wPara(`Write at least ${MIN_WORDS[e.task]} words.`, {b: true});
+    body += e.prompt.map(l => wPara(l, {b: true})).join('') + wPara(`Write at least ${MIN_WORDS[e.task]} words.`, {b: true});
     for(const im of e.imgs){
       try{
         const buf = new Uint8Array(await (await fetch(im.src)).arrayBuffer());
