@@ -13,7 +13,7 @@ Students type their name once, pick a skill and take a test. Reading and Listeni
 | **Reading** | Three passages, about 40 questions, 60 minutes | 240 passages (30 practice sets) |
 | **Listening** | Four parts, 40 questions. 45 minutes of audio, then 5 minutes to check with the audio locked | 24 tests |
 | **Writing** | One Task 1 and one Task 2 in 60 minutes, with a live word count | 192 Task 1 and 118 Task 2 prompts |
-| **Speaking** | Three Part 1 topics (up to 10 minutes), a cue card (1 minute to prepare, 2 minutes to talk), then two Part 3 discussion questions on the cue card topic (up to 5 minutes) | 72 Part 1 topics, 154 cue cards, each with two Part 3 questions |
+| **Speaking** | Three Part 1 topics (up to 10 minutes), a cue card (1 minute to prepare, 2 minutes to talk), then two Part 3 discussion questions on the cue card topic (up to 5 minutes) | 72 Part 1 topics, 154 cue cards, each with two Part 3 questions. Plus a separate forecast bank: 50 Part 1 topics and 66 cue cards |
 
 ## Features
 
@@ -22,6 +22,7 @@ Students type their name once, pick a skill and take a test. Reading and Listeni
   - Task 1: line graph, bar chart, pie chart, table, mixed charts, map or plan, process diagram.
   - Task 2: opinion, discussion, advantages and disadvantages, problems and solutions, two-part question.
 - **Model answers** for Writing, shown after submitting. The answers are also turned into a Word (.docx) file on the device and sent to the teacher.
+- **Speaking forecast.** A tick box on the Speaking setup draws all three parts only from the current quarter's forecast.
 - **Speaking recording** in the browser. It is saved as MP3 (LAME encoder) and sent to the teacher.
 - **Shuffle** for a fresh set of passages, tasks or topics, plus an "only ones I have not done before" option.
 - **Saved progress.** Every answer is saved the moment it is entered, unfinished tests can be resumed, and past attempts are listed per skill. Everything is stored on the device, per student.
@@ -60,6 +61,7 @@ reading.html     Reading tests (all passages and questions live in this file)
 listening.html   Listening tests
 writing.html     Writing tests, prompts and model answers
 speaking.html    Speaking tests and recorder
+speaking-forecast.js  Speaking forecast questions (replace each quarter)
 config.js        Apps Script endpoint for sending results
 scroll.js        Smooth scrolling shared by every page
 audio/           Listening audio, test-01.mp3 to test-24.mp3
